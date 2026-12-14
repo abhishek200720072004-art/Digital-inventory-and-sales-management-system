@@ -177,7 +177,7 @@ export function LoginPage() {
         <div className="mt-6 pt-5 border-t border-light-outline-variant">
           <div className="flex items-center justify-between mb-2.5">
             <p className="text-xs font-medium text-light-on-surface-variant">
-              Demo Credentials ({backendMode === 'supabase' ? 'Supabase Auth' : 'Local Demo Mode'})
+              Demo Credentials ({backendMode === 'mongodb' ? 'MongoDB API' : backendMode === 'supabase' ? 'Supabase Auth' : 'Local Demo Mode'})
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

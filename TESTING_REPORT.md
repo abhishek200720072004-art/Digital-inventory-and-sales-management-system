@@ -103,7 +103,21 @@ Command executed after final edits:
 
 ---
 
-## 7. Instructions to Run the Application
+## 7. MongoDB + Express Backend Verification (Latest Run)
+
+- **Server Files Added (`server/`):** Express app (`src/app.js`), Mongoose connection & models (`User`, `Category`, `Product`, `Supplier`, `Sale`, `Purchase`, `ProductBatch`, `StockMovement`, `Notification`, `StoreSettings`, `Counter`), JWT + bcryptjs auth & Admin/Staff RBAC middleware (`src/middleware/auth.js`), inventory helpers (`src/services/inventoryHelpers.js`), seeder (`src/seed.js`), and all 11 REST route modules (`src/routes/*.js`).
+- **Frontend 3-Mode Integration:** `src/lib/mongoApiClient.ts`, `src/services/mongoApi.ts`, updated `src/context/AppStateContext.tsx` (`mongodb` | `supabase` | `demo`), and updated `src/pages/LoginPage.tsx`.
+- **Checks Executed After Final Code Edits:**
+  - Frontend `npm run typecheck` (`tsc --noEmit`): **Passed (0 errors)**
+  - Frontend `npm test` (`vitest run`): **8/8 files passed, 25/25 tests passed** (includes 3/3 mocked tests in `src/services/__tests__/mongoApi.test.ts`)
+  - Frontend `npm run build` (`tsc -b && vite build`): **Passed** (`dist/` built cleanly; source scan found zero `service_role`, `JWT_SECRET`, or `MONGODB_URI` strings in `src/`)
+  - Backend `node --check` on all `server/src/**/*.js` files: **Passed (`SYNTAX_OK`)**
+  - Backend `cd server && npm test` (`node --test tests/routes.unit.test.js`): **5/5 tests passed** against real Express app, real bcrypt/JWT auth & RBAC middleware, and mocked Mongoose model calls
+- **Not Yet Executed Against Live MongoDB:** `mongod` / `mongosh` are not installed locally on this machine, and downloading the ~600 MB MongoDB 7.0.24 binary for `mongodb-memory-server` ran slowly (~10 MB/min) and was canceled before completion. Live MongoDB execution (`cd server && npm run test:integration` using `server/tests/api.test.js` with either a local/Atlas `TEST_MONGODB_URI` or cached `mongodb-memory-server` binary) remains to be executed once connected to a MongoDB instance.
+
+---
+
+## 8. Instructions to Run the Application
 
 ```bash
 cd "digital inventory and sales management system"
@@ -114,4 +128,5 @@ npm run dev
 Open **http://localhost:5173/** in your browser.
 
 - **Local Demo Mode (No `.env.local`):** Use `admin@stockflow.in` / `password123` (Admin) or `staff@stockflow.in` / `password123` (Staff).
-- **Live Supabase Mode:** Complete Section 2 above, then restart `npm run dev`.
+- **MongoDB + Express Mode:** Configure `server/.env` (`MONGODB_URI`, `JWT_SECRET`), run `cd server && npm run seed && npm run dev`, and set `VITE_API_URL=http://localhost:5000/api` in root `.env.local` before running `npm run dev`.
+- **Live Supabase Mode:** Complete Section 2 above (leave `VITE_API_URL` empty in `.env.local`), then restart `npm run dev`.
