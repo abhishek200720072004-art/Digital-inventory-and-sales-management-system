@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { pathToFileURL } from 'node:url';
 import 'dotenv/config';
-import { connectDatabase } from './config/db.js';
+import { connectMongoDB } from './config/mongodb.js';
 import { StoreSettings } from './models/StoreSettings.js';
 import { User } from './models/User.js';
 import { refreshInventoryNotifications } from './services/inventoryHelpers.js';
@@ -74,7 +74,7 @@ export async function seedDatabaseIfEmpty() {
 const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isDirectRun) {
   const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/stockflow_db';
-  connectDatabase(uri)
+  connectMongoDB(uri)
     .then(async () => {
       await seedDatabaseIfEmpty();
       console.log('Fresh MongoDB initialized (settings and default accounts ready, 0 products seeded).');
