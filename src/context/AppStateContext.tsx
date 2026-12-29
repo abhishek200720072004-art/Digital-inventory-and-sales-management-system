@@ -14,20 +14,6 @@ import {
   isMongoApiConfigured,
   setStoredMongoToken,
 } from '../lib/mongoApiClient';
-import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient';
-import {
-  getReorderSuggestionsRpc,
-  listActiveNotifications,
-  markNotificationReadRpc,
-} from '../services/alertService';
-import { fetchCurrentProfile, signInWithIdentifier, signOutSession } from '../services/authService';
-import {
-  createCategory,
-  deleteCategory,
-  listCategories,
-  updateCategory,
-} from '../services/categoryService';
-import { listActiveBatches, listStockMovements } from '../services/inventoryService';
 import {
   mongoCreateCategory,
   mongoCreateProduct,
@@ -59,27 +45,6 @@ import {
   mongoUpdateSupplier,
   mongoUpdateUser,
 } from '../services/mongoApi';
-import {
-  createProduct,
-  deleteProduct,
-  listProducts,
-  updateProduct,
-} from '../services/productService';
-import { listPurchases, recordPurchaseRpc } from '../services/purchaseService';
-import { listSales, processSaleRpc } from '../services/salesService';
-import { fetchStoreSettings, saveStoreSettings } from '../services/settingsService';
-import {
-  createSupplier,
-  deleteSupplier,
-  listSuppliers,
-  updateSupplier,
-} from '../services/supplierService';
-import {
-  createUserViaEdge,
-  listUsers,
-  toggleUserStatusViaEdge,
-  updateUserViaEdge,
-} from '../services/userService';
 import {
   AlertItem,
   Category,
@@ -133,7 +98,7 @@ export interface CreatePurchasePayload {
   }[];
 }
 
-export type BackendMode = 'mongodb' | 'supabase' | 'demo';
+export type BackendMode = 'mongodb' | 'demo';
 
 interface AppStateContextValue {
   backendMode: BackendMode;
@@ -203,12 +168,8 @@ function toErrorMessage(err: unknown, fallback: string): string {
 }
 
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
-  const backendMode: BackendMode = isMongoApiConfigured
-    ? 'mongodb'
-    : isSupabaseConfigured
-      ? 'supabase'
-      : 'demo';
-  const isRemote = backendMode !== 'demo';
+  const backendMode: BackendMode = isMongoApiConfigured ? 'mongodb' : 'demo';
+  const isRemote = backendMode === 'mongodb';
 
   const [isInitializing, setIsInitializing] = useState(isRemote);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -244,96 +205,51 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [isRemote, remoteUser, users, demoUserId],
   );
 
-  const loadRemoteData = useCallback(
-    async (profile: User) => {
-      setSyncError(null);
-      try {
-        const isAdmin = profile.role === 'admin';
+  const loadRemoteData = useCallback(async (profile: User) => {
+    setSyncError(null);
+    try {
+      const isAdmin = profile.role === 'admin';
+      const [
+        cats,
+        prods,
+        activeBatches,
+        salesList,
+        movementsList,
+        notifList,
+        reorderList,
+        storeCfg,
+        sups,
+        purs,
+        usersList,
+      ] = await Promise.all([
+        mongoListCategories(),
+        mongoListProducts(),
+        mongoListBatches(),
+        mongoListSales(),
+        mongoListMovements(),
+        mongoListNotifications(),
+        mongoGetReorderSuggestions(),
+        mongoGetSettings().catch(() => INITIAL_SETTINGS),
+        isAdmin ? mongoListSuppliers() : Promise.resolve<Supplier[]>([]),
+        isAdmin ? mongoListPurchases() : Promise.resolve<Purchase[]>([]),
+        isAdmin ? mongoListUsers() : Promise.resolve<User[]>([profile]),
+      ]);
 
-        if (backendMode === 'mongodb') {
-          const [
-            cats,
-            prods,
-            activeBatches,
-            salesList,
-            movementsList,
-            notifList,
-            reorderList,
-            storeCfg,
-            sups,
-            purs,
-            usersList,
-          ] = await Promise.all([
-            mongoListCategories(),
-            mongoListProducts(),
-            mongoListBatches(),
-            mongoListSales(),
-            mongoListMovements(),
-            mongoListNotifications(),
-            mongoGetReorderSuggestions(),
-            mongoGetSettings().catch(() => INITIAL_SETTINGS),
-            isAdmin ? mongoListSuppliers() : Promise.resolve<Supplier[]>([]),
-            isAdmin ? mongoListPurchases() : Promise.resolve<Purchase[]>([]),
-            isAdmin ? mongoListUsers() : Promise.resolve<User[]>([profile]),
-          ]);
-
-          setCategories(cats);
-          setProducts(prods);
-          setBatches(activeBatches);
-          setSales(salesList);
-          setRemoteMovements(movementsList);
-          setRemoteNotifications(notifList);
-          setRemoteReorderSuggestions(reorderList);
-          setSettings(storeCfg);
-          setSuppliers(sups);
-          setPurchases(purs);
-          setRemoteUsers(usersList);
-          return;
-        }
-
-        const [
-          cats,
-          prods,
-          activeBatches,
-          salesList,
-          movementsList,
-          notifList,
-          reorderList,
-          storeCfg,
-          sups,
-          purs,
-          usersList,
-        ] = await Promise.all([
-          listCategories(),
-          listProducts(),
-          listActiveBatches(),
-          listSales(),
-          listStockMovements(),
-          listActiveNotifications(),
-          getReorderSuggestionsRpc(),
-          fetchStoreSettings().catch(() => INITIAL_SETTINGS),
-          isAdmin ? listSuppliers() : Promise.resolve<Supplier[]>([]),
-          isAdmin ? listPurchases() : Promise.resolve<Purchase[]>([]),
-          isAdmin ? listUsers() : Promise.resolve<User[]>([profile]),
-        ]);
-
-        setCategories(cats);
-        setProducts(prods);
-        setBatches(activeBatches);
-        setSales(salesList);
-        setRemoteMovements(movementsList);
-        setRemoteNotifications(notifList);
-        setRemoteReorderSuggestions(reorderList);
-        setSettings(storeCfg);
-        setSuppliers(sups);
-        setPurchases(purs);
-        setRemoteUsers(usersList);
-      } catch (err) {
-        setSyncError(toErrorMessage(err, 'Failed to sync data from backend.'));
-      }
-    },
-    [backendMode],
-  );
+      setCategories(cats);
+      setProducts(prods);
+      setBatches(activeBatches);
+      setSales(salesList);
+      setRemoteMovements(movementsList);
+      setRemoteNotifications(notifList);
+      setRemoteReorderSuggestions(reorderList);
+      setSettings(storeCfg);
+      setSuppliers(sups);
+      setPurchases(purs);
+      setRemoteUsers(usersList);
+    } catch (err) {
+      setSyncError(toErrorMessage(err, 'Failed to sync data from MongoDB backend.'));
+    }
+  }, []);
 
   const refreshAllData = useCallback(async () => {
     if (!isRemote || !remoteUser) return;
@@ -347,80 +263,26 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
 
     let mounted = true;
-
-    if (backendMode === 'mongodb') {
-      const bootstrapMongo = async () => {
-        try {
-          const token = getStoredMongoToken();
-          if (token) {
-            const profile = await mongoGetMe();
-            if (!mounted) return;
-            setRemoteUser(profile);
-            await loadRemoteData(profile);
-          }
-        } catch {
-          setStoredMongoToken(null);
-          if (mounted) setRemoteUser(null);
-        } finally {
-          if (mounted) setIsInitializing(false);
-        }
-      };
-      bootstrapMongo();
-      return () => {
-        mounted = false;
-      };
-    }
-
-    const supabase = getSupabaseClient();
-    const bootstrapSession = async () => {
+    const bootstrapMongo = async () => {
       try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-
-        if (!mounted) return;
-        if (session?.user) {
-          const profile = await fetchCurrentProfile(session.user.id);
-          if (profile && profile.isActive) {
-            setRemoteUser(profile);
-            await loadRemoteData(profile);
-          } else {
-            await supabase.auth.signOut();
-            setRemoteUser(null);
-          }
+        const token = getStoredMongoToken();
+        if (token) {
+          const profile = await mongoGetMe();
+          if (!mounted) return;
+          setRemoteUser(profile);
+          await loadRemoteData(profile);
         }
+      } catch {
+        setStoredMongoToken(null);
+        if (mounted) setRemoteUser(null);
       } finally {
         if (mounted) setIsInitializing(false);
       }
     };
-
-    bootstrapSession();
-
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT') {
-        setRemoteUser(null);
-      }
-    });
-
-    const channel = supabase
-      .channel('stockflow-products-sync')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'products' },
-        () => {
-          listProducts()
-            .then((prods) => {
-              if (mounted) setProducts(prods);
-            })
-            .catch(() => {});
-        },
-      )
-      .subscribe();
+    bootstrapMongo();
 
     return () => {
       mounted = false;
-      sub.subscription.unsubscribe();
-      supabase.removeChannel(channel);
     };
   }, [backendMode, loadRemoteData]);
 
@@ -496,20 +358,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    if (backendMode === 'supabase') {
-      try {
-        const res = await signInWithIdentifier(identifier, password);
-        if (!res.user) {
-          return { ok: false, error: res.error ?? 'Unable to sign in.' };
-        }
-        setRemoteUser(res.user);
-        await loadRemoteData(res.user);
-        return { ok: true, user: res.user };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Authentication failed.') };
-      }
-    }
-
     const normalized = identifier.trim().toLowerCase();
     const match = accounts.find(
       (a) => a.username.toLowerCase() === normalized || a.email.toLowerCase() === normalized,
@@ -533,11 +381,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setRemoteUser(null);
       return;
     }
-    if (backendMode === 'supabase') {
-      await signOutSession();
-      setRemoteUser(null);
-      return;
-    }
     setDemoUserId(null);
   };
 
@@ -550,16 +393,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (backendMode === 'mongodb') {
       try {
         const created = await mongoCreateCategory(input);
-        setCategories((prev) => [...prev, created]);
-        return { ok: true, data: created };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Failed to create category.') };
-      }
-    }
-
-    if (backendMode === 'supabase') {
-      try {
-        const created = await createCategory(input);
         setCategories((prev) => [...prev, created]);
         return { ok: true, data: created };
       } catch (err) {
@@ -596,16 +429,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    if (backendMode === 'supabase') {
-      try {
-        const updated = await updateCategory(categoryId, input);
-        setCategories((prev) => prev.map((c) => (c.categoryId === categoryId ? updated : c)));
-        return { ok: true };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Failed to update category.') };
-      }
-    }
-
     if (
       categories.some(
         (c) => c.categoryId !== categoryId && c.categoryName.toLowerCase() === trimmed.toLowerCase(),
@@ -627,16 +450,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (backendMode === 'mongodb') {
       try {
         await mongoDeleteCategory(categoryId);
-        setCategories((prev) => prev.filter((c) => c.categoryId !== categoryId));
-        return { ok: true };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Failed to delete category.') };
-      }
-    }
-
-    if (backendMode === 'supabase') {
-      try {
-        await deleteCategory(categoryId);
         setCategories((prev) => prev.filter((c) => c.categoryId !== categoryId));
         return { ok: true };
       } catch (err) {
@@ -676,17 +489,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    if (backendMode === 'supabase') {
-      try {
-        const created = await createProduct(input);
-        setProducts((prev) => [created, ...prev]);
-        await refreshAllData();
-        return { ok: true, data: created };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Failed to add product.') };
-      }
-    }
-
     const created: Product = {
       ...input,
       productId: `prod-${Date.now()}`,
@@ -717,17 +519,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    if (backendMode === 'supabase') {
-      try {
-        const updated = await updateProduct(productId, input);
-        setProducts((prev) => prev.map((p) => (p.productId === productId ? updated : p)));
-        await refreshAllData();
-        return { ok: true };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Failed to update product.') };
-      }
-    }
-
     setProducts((prev) =>
       prev.map((p) => (p.productId === productId ? { ...input, productId } : p)),
     );
@@ -738,16 +529,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (backendMode === 'mongodb') {
       try {
         await mongoDeleteProduct(productId);
-        setProducts((prev) => prev.filter((p) => p.productId !== productId));
-        return { ok: true };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Failed to delete product.') };
-      }
-    }
-
-    if (backendMode === 'supabase') {
-      try {
-        await deleteProduct(productId);
         setProducts((prev) => prev.filter((p) => p.productId !== productId));
         return { ok: true };
       } catch (err) {
@@ -777,16 +558,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (backendMode === 'mongodb') {
       try {
         const created = await mongoCreateSupplier(input);
-        setSuppliers((prev) => [created, ...prev]);
-        return { ok: true, data: created };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Failed to add supplier.') };
-      }
-    }
-
-    if (backendMode === 'supabase') {
-      try {
-        const created = await createSupplier(input);
         setSuppliers((prev) => [created, ...prev]);
         return { ok: true, data: created };
       } catch (err) {
@@ -824,16 +595,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    if (backendMode === 'supabase') {
-      try {
-        const updated = await updateSupplier(supplierId, input);
-        setSuppliers((prev) => prev.map((s) => (s.supplierId === supplierId ? updated : s)));
-        return { ok: true };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Failed to update supplier.') };
-      }
-    }
-
     setSuppliers((prev) =>
       prev.map((s) => (s.supplierId === supplierId ? { ...input, supplierId } : s)),
     );
@@ -844,16 +605,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (backendMode === 'mongodb') {
       try {
         await mongoDeleteSupplier(supplierId);
-        setSuppliers((prev) => prev.filter((s) => s.supplierId !== supplierId));
-        return { ok: true };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Failed to delete supplier.') };
-      }
-    }
-
-    if (backendMode === 'supabase') {
-      try {
-        await deleteSupplier(supplierId);
         setSuppliers((prev) => prev.filter((s) => s.supplierId !== supplierId));
         return { ok: true };
       } catch (err) {
@@ -877,17 +628,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (backendMode === 'mongodb') {
       try {
         const created = await mongoRecordPurchase(payload);
-        setPurchases((prev) => [created, ...prev]);
-        await refreshAllData();
-        return { ok: true, data: created };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Failed to record purchase.') };
-      }
-    }
-
-    if (backendMode === 'supabase') {
-      try {
-        const created = await recordPurchaseRpc(payload);
         setPurchases((prev) => [created, ...prev]);
         await refreshAllData();
         return { ok: true, data: created };
@@ -978,17 +718,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    if (backendMode === 'supabase') {
-      try {
-        const created = await processSaleRpc(payload);
-        setSales((prev) => [created, ...prev]);
-        await refreshAllData();
-        return { ok: true, data: created };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Failed to complete sale.') };
-      }
-    }
-
     const saleItemsInput: { product: Product; quantity: number }[] = [];
     for (const line of payload.items) {
       const prod = products.find((p) => p.productId === line.productId);
@@ -1060,14 +789,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    if (backendMode === 'supabase') {
-      await markNotificationReadRpc(notificationId);
-      setRemoteNotifications((prev) =>
-        prev.map((n) => (n.notificationId === notificationId ? { ...n, isRead: true } : n)),
-      );
-      return;
-    }
-
     setReadMockNotificationIds((prev) => {
       const next = new Set(prev);
       next.add(notificationId);
@@ -1092,16 +813,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (backendMode === 'mongodb') {
       try {
         const created = await mongoCreateUser(input);
-        setRemoteUsers((prev) => [...prev, created]);
-        return { ok: true, data: created };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Failed to create user.') };
-      }
-    }
-
-    if (backendMode === 'supabase') {
-      try {
-        const created = await createUserViaEdge(input);
         setRemoteUsers((prev) => [...prev, created]);
         return { ok: true, data: created };
       } catch (err) {
@@ -1151,16 +862,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    if (backendMode === 'supabase') {
-      try {
-        const updated = await updateUserViaEdge(userId, input);
-        setRemoteUsers((prev) => prev.map((u) => (u.userId === userId ? updated : u)));
-        return { ok: true };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Failed to update user.') };
-      }
-    }
-
     setAccounts((prev) =>
       prev.map((a) =>
         a.userId === userId
@@ -1194,18 +895,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    if (backendMode === 'supabase') {
-      const target = remoteUsers.find((u) => u.userId === userId);
-      if (!target) return { ok: false, error: 'User not found.' };
-      try {
-        const updated = await toggleUserStatusViaEdge(userId, !target.isActive);
-        setRemoteUsers((prev) => prev.map((u) => (u.userId === userId ? updated : u)));
-        return { ok: true };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Failed to change user status.') };
-      }
-    }
-
     setAccounts((prev) =>
       prev.map((a) => (a.userId === userId ? { ...a, isActive: !a.isActive } : a)),
     );
@@ -1223,16 +912,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         const saved = await mongoSaveSettings(next);
         setSettings(saved);
         await refreshAllData();
-        return { ok: true };
-      } catch (err) {
-        return { ok: false, error: toErrorMessage(err, 'Failed to save settings.') };
-      }
-    }
-
-    if (backendMode === 'supabase') {
-      try {
-        const saved = await saveStoreSettings(next);
-        setSettings(saved);
         return { ok: true };
       } catch (err) {
         return { ok: false, error: toErrorMessage(err, 'Failed to save settings.') };

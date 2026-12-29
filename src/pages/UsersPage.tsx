@@ -268,7 +268,7 @@ export function UsersPage() {
               id="usr-password"
               label="Initial Password"
               required
-              hint="Minimum 6 characters (hashed securely once connected to Supabase Auth)."
+              hint="Minimum 6 characters (hashed securely with bcrypt on the backend)."
               error={errors.password}
             >
               <input

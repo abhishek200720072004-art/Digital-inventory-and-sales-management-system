@@ -2,6 +2,7 @@ import { mongoRequest, setStoredMongoToken } from '../lib/mongoApiClient';
 import {
   Category,
   DbNotification,
+  PaymentStatus,
   Product,
   ProductBatch,
   Purchase,
@@ -13,9 +14,34 @@ import {
   User,
   UserRole,
 } from '../types';
-import { RecordPurchaseInput } from './purchaseService';
-import { SalesSummaryRow } from './reportService';
-import { ProcessSaleInput } from './salesService';
+
+export interface RecordPurchaseInput {
+  supplierId: string;
+  purchaseDate: string;
+  items: {
+    productId: string;
+    quantity: number;
+    costPrice: number;
+    expiryDate: string | null;
+  }[];
+}
+
+export interface ProcessSaleInput {
+  items: { productId: string; quantity: number }[];
+  discount: number;
+  taxPercent: number;
+  customerName?: string;
+  customerPhone?: string;
+  paymentStatus: PaymentStatus;
+}
+
+export interface SalesSummaryRow {
+  saleDay: string;
+  transactions: number;
+  revenue: number;
+  estimatedCost: number;
+  estimatedProfit: number;
+}
 
 export async function mongoLogin(
   identifier: string,
