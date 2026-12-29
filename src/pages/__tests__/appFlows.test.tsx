@@ -98,19 +98,7 @@ describe('Digital Inventory and Sales Management System - All 12 Frontend Pages'
     loginAs('admin');
     expect(await screen.findByRole('heading', { name: /admin dashboard/i })).toBeTruthy();
 
-    // 1. Products page
-    fireEvent.click(screen.getByRole('link', { name: /^products$/i }));
-    expect(await screen.findByRole('heading', { name: /product management/i })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /add product/i }));
-    fireEvent.change(screen.getByLabelText(/product name/i), {
-      target: { value: 'Classmate Notebook 200p' },
-    });
-    fireEvent.change(screen.getByLabelText(/selling price/i), { target: { value: '65' } });
-    fireEvent.change(screen.getByLabelText(/stock quantity/i), { target: { value: '20' } });
-    fireEvent.click(screen.getByRole('button', { name: /save product/i }));
-    expect(await screen.findByText('Classmate Notebook 200p')).toBeTruthy();
-
-    // 2. Categories page
+    // 1. Categories page (create a category first on fresh setup)
     fireEvent.click(screen.getByRole('link', { name: /^categories$/i }));
     expect(await screen.findByRole('heading', { name: /category management/i })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /add category/i }));
@@ -120,12 +108,37 @@ describe('Digital Inventory and Sales Management System - All 12 Frontend Pages'
     fireEvent.click(screen.getByRole('button', { name: /create category/i }));
     expect(await screen.findByText('Stationery & Office')).toBeTruthy();
 
-    // 3. Inventory page
+    // 2. Suppliers page (create a supplier so Purchases can record replenishment)
+    fireEvent.click(screen.getByRole('link', { name: /^suppliers$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /add supplier/i }));
+    fireEvent.change(screen.getByLabelText(/supplier name/i), {
+      target: { value: 'Sahyadri Paper Depot' },
+    });
+    fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: '9822011223' } });
+    fireEvent.change(screen.getByLabelText(/^address/i), {
+      target: { value: 'Appa Balwant Chowk, Pune' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /save supplier/i }));
+    expect(await screen.findByText('Sahyadri Paper Depot')).toBeTruthy();
+
+    // 3. Products page (add product with low stock after 1 sale -> triggers reorder suggestion)
+    fireEvent.click(screen.getByRole('link', { name: /^products$/i }));
+    expect(await screen.findByRole('heading', { name: /product management/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /add product/i }));
+    fireEvent.change(screen.getByLabelText(/product name/i), {
+      target: { value: 'Classmate Notebook 200p' },
+    });
+    fireEvent.change(screen.getByLabelText(/selling price/i), { target: { value: '65' } });
+    fireEvent.change(screen.getByLabelText(/stock quantity/i), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: /save product/i }));
+    expect(await screen.findByText('Classmate Notebook 200p')).toBeTruthy();
+
+    // 4. Inventory page
     fireEvent.click(screen.getByRole('link', { name: /^inventory$/i }));
     expect(await screen.findByRole('heading', { name: /inventory stock ledger/i })).toBeTruthy();
     expect(screen.getByText('Total Stock Value')).toBeTruthy();
 
-    // 4. Sales & Billing POS checkout (stock deduction + invoice modal)
+    // 5. Sales & Billing POS checkout (stock deduction 10 -> 9 + invoice modal)
     fireEvent.click(screen.getByRole('link', { name: /sales & billing/i }));
     expect(await screen.findByRole('heading', { name: /sales & billing \(pos\)/i })).toBeTruthy();
 
@@ -139,13 +152,14 @@ describe('Digital Inventory and Sales Management System - All 12 Frontend Pages'
     expect(within(invoiceDialog).getByText(/INV-/)).toBeTruthy();
     fireEvent.click(within(invoiceDialog).getByRole('button', { name: /^close$/i }));
 
-    // Verify stock deducted from 20 -> 19 in Inventory
+    // Verify stock deducted from 10 -> 9 in Inventory
     fireEvent.click(screen.getByRole('link', { name: /^inventory$/i }));
     const invSearch = await screen.findByLabelText(/search inventory/i);
     fireEvent.change(invSearch, { target: { value: 'Classmate Notebook' } });
-    expect(await screen.findByText('19')).toBeTruthy();
+    const invTable = await screen.findByRole('table');
+    expect(within(invTable).getByText('9')).toBeTruthy();
 
-    // 5. Alerts & Reorder Suggestions -> Proceed to Purchase
+    // 6. Alerts & Reorder Suggestions -> Proceed to Purchase
     fireEvent.click(screen.getByRole('link', { name: /^alerts/i }));
     expect(await screen.findByRole('heading', { name: /alerts & reorder suggestions/i })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /reorder suggestions/i }));
@@ -153,18 +167,18 @@ describe('Digital Inventory and Sales Management System - All 12 Frontend Pages'
     expect(proceedButtons.length).toBeGreaterThan(0);
     fireEvent.click(proceedButtons[0]);
 
-    // 6. Purchases page (pre-filled from reorder -> save purchase increases stock)
+    // 7. Purchases page (pre-filled from reorder -> save purchase increases stock)
     expect(await screen.findByRole('heading', { name: /purchase management/i })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /save purchase & update stock/i }));
     expect(await screen.findByText(/product stock increased automatically/i)).toBeTruthy();
 
-    // 7. Reports page
+    // 8. Reports page
     fireEvent.click(screen.getByRole('link', { name: /^reports$/i }));
     expect(await screen.findByRole('heading', { name: /reports & analytics/i })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /profit estimates/i }));
     expect(await screen.findByText('Estimated Gross Profit')).toBeTruthy();
 
-    // 8. Settings page
+    // 9. Settings page
     fireEvent.click(screen.getByRole('link', { name: /^settings$/i }));
     expect(await screen.findByRole('heading', { name: /settings & configuration/i })).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/shop name/i), {
@@ -176,8 +190,31 @@ describe('Digital Inventory and Sales Management System - All 12 Frontend Pages'
   });
 
   it('enforces RoleGuard on direct restricted URLs and exercises Inventory filters, Stock History, and Alert acknowledgement', async () => {
-    // Staff navigating directly to /purchases sees Access Restricted
+    // Admin sets up a fresh 0-stock product so Staff can inspect Out of Stock filter & acknowledge its alert
     renderAppAt('/login');
+    loginAs('admin');
+    expect(await screen.findByRole('heading', { name: /admin dashboard/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('link', { name: /^categories$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /add category/i }));
+    fireEvent.change(screen.getByLabelText(/category name/i), {
+      target: { value: 'Snacks' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /create category/i }));
+
+    fireEvent.click(screen.getByRole('link', { name: /^products$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /add product/i }));
+    fireEvent.change(screen.getByLabelText(/product name/i), {
+      target: { value: 'Parle-G Gold 100g' },
+    });
+    fireEvent.change(screen.getByLabelText(/selling price/i), { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText(/stock quantity/i), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: /save product/i }));
+    expect(await screen.findByText('Parle-G Gold 100g')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /logout/i }));
+    expect(await screen.findByRole('heading', { name: /sign in to your account/i })).toBeTruthy();
+
     loginAs('staff');
     expect(await screen.findByRole('heading', { name: /welcome, priya nair/i })).toBeTruthy();
 
@@ -187,7 +224,7 @@ describe('Digital Inventory and Sales Management System - All 12 Frontend Pages'
     fireEvent.change(screen.getByLabelText(/filter by stock status/i), {
       target: { value: 'Out of Stock' },
     });
-    expect(screen.getByText('Britannia Good Day Cashew 200g')).toBeTruthy();
+    expect(screen.getByText('Parle-G Gold 100g')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /stock history/i }));
     expect(await screen.findByRole('heading', { name: /stock movement & batch expiry history/i })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /active batches/i }));
@@ -198,7 +235,7 @@ describe('Digital Inventory and Sales Management System - All 12 Frontend Pages'
     const ackBtns = await screen.findAllByRole('button', { name: /acknowledge/i });
     const initialAckCount = ackBtns.length;
     fireEvent.click(ackBtns[0]);
-    expect(screen.getAllByRole('button', { name: /acknowledge/i }).length).toBe(
+    expect(screen.queryAllByRole('button', { name: /acknowledge/i }).length).toBe(
       initialAckCount - 1,
     );
   });
@@ -227,20 +264,47 @@ describe('Digital Inventory and Sales Management System - All 12 Frontend Pages'
     fireEvent.click(screen.getByRole('button', { name: /close navigation menu/i }));
     expect(openMenuBtn.getAttribute('aria-expanded')).toBe('false');
 
-    // Product form validation catches missing name / negative price
+    // Setup fresh Category, Supplier, Product & Purchase so supplier history has a record
+    fireEvent.click(screen.getByRole('link', { name: /^categories$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /add category/i }));
+    fireEvent.change(screen.getByLabelText(/category name/i), { target: { value: 'Staples' } });
+    fireEvent.click(screen.getByRole('button', { name: /create category/i }));
+
     fireEvent.click(screen.getByRole('link', { name: /^products$/i }));
     fireEvent.click(screen.getByRole('button', { name: /add product/i }));
+    // Product form validation catches missing name / negative price
     fireEvent.change(screen.getByLabelText(/selling price/i), { target: { value: '-10' } });
     fireEvent.click(screen.getByRole('button', { name: /save product/i }));
     expect(await screen.findByText('Product name is required.')).toBeTruthy();
     expect(screen.getByText('Enter a valid non-negative price.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
+
+    fireEvent.change(screen.getByLabelText(/product name/i), {
+      target: { value: 'Basmati Rice 5kg' },
+    });
+    fireEvent.change(screen.getByLabelText(/selling price/i), { target: { value: '550' } });
+    fireEvent.change(screen.getByLabelText(/stock quantity/i), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: /save product/i }));
+    expect(await screen.findByText('Basmati Rice 5kg')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('link', { name: /^suppliers$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /add supplier/i }));
+    fireEvent.change(screen.getByLabelText(/supplier name/i), {
+      target: { value: 'Deccan Wholesale Traders' },
+    });
+    fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: '9823098230' } });
+    fireEvent.change(screen.getByLabelText(/^address/i), { target: { value: 'Market Yard, Pune' } });
+    fireEvent.click(screen.getByRole('button', { name: /save supplier/i }));
+    expect(await screen.findByText('Deccan Wholesale Traders')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('link', { name: /^purchases$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save purchase & update stock/i }));
+    expect(await screen.findByText(/product stock increased automatically/i)).toBeTruthy();
 
     // Supplier purchase history modal
     fireEvent.click(screen.getByRole('link', { name: /^suppliers$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /view mahalaxmi wholesale traders/i }));
+    fireEvent.click(screen.getByRole('button', { name: /view deccan wholesale traders/i }));
     expect(await screen.findByText(/supplier purchase history/i)).toBeTruthy();
-    expect(screen.getByText(/Aashirvaad Shudh Chakki Atta/i)).toBeTruthy();
+    expect(screen.getByText(/Basmati Rice 5kg/i)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /close modal/i }));
 
     // Reports weekly/monthly toggle & Purchase Totals KPI

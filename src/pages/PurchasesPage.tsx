@@ -45,6 +45,12 @@ export function PurchasesPage() {
   );
 
   useEffect(() => {
+    if (!supplierId && suppliers.length > 0) {
+      setSupplierId(suppliers[0].supplierId);
+    }
+  }, [supplierId, suppliers]);
+
+  useEffect(() => {
     if (prefill?.prefillProductId) {
       setLines([
         {
@@ -54,8 +60,23 @@ export function PurchasesPage() {
           expiryDate: '',
         },
       ]);
+      return;
     }
-  }, [prefill]);
+
+    if (products.length > 0) {
+      setLines((prev) =>
+        prev.map((line, index) =>
+          index === 0 && !line.productId
+            ? {
+                ...line,
+                productId: products[0].productId,
+                costPrice: String(products[0].costPrice),
+              }
+            : line,
+        ),
+      );
+    }
+  }, [prefill, products]);
 
   const totalCost = useMemo(
     () =>

@@ -147,7 +147,17 @@ export function ProductFormModal({
             />
           </FormField>
 
-          <FormField id="prod-cat" label="Category" required error={errors.categoryId}>
+          <FormField
+            id="prod-cat"
+            label="Category"
+            required
+            error={errors.categoryId}
+            hint={
+              categories.length === 0
+                ? 'No categories found yet. Add one on the Categories page first.'
+                : undefined
+            }
+          >
             <select
               id="prod-cat"
               value={categoryId}

@@ -111,7 +111,13 @@ describe('MongoDB Express API Integration', () => {
     assert.equal(setRes.status, 403);
   });
 
-  it('supports Category, Product, and Supplier CRUD and blocks deleting linked entities', async () => {
+  it('supports fresh-start Category, Product, and Supplier CRUD and blocks deleting linked entities', async () => {
+    const initialProdsRes = await request(app)
+      .get('/api/products')
+      .set('Authorization', `Bearer ${adminToken}`);
+    assert.equal(initialProdsRes.status, 200);
+    assert.equal(initialProdsRes.body.length, 0);
+
     const catRes = await request(app)
       .post('/api/categories')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -135,6 +141,23 @@ describe('MongoDB Express API Integration', () => {
       });
     assert.equal(prodRes.status, 201);
     const createdProductId = prodRes.body.productId;
+
+    // Also add a low-stock product to exercise rollback & alerts/reorder endpoints
+    const lowStockProdRes = await request(app)
+      .post('/api/products')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        sku: 'SKU-TEST-9002',
+        categoryId: createdCategoryId,
+        productName: 'Rock Salt 1kg',
+        price: 30,
+        costPrice: 20,
+        stockQty: 4,
+        minStockLevel: 15,
+        reorderQty: 30,
+        expiryDate: '2027-09-12',
+      });
+    assert.equal(lowStockProdRes.status, 201);
 
     const blockCatDel = await request(app)
       .delete(`/api/categories/${createdCategoryId}`)
@@ -192,21 +215,21 @@ describe('MongoDB Express API Integration', () => {
     const prodsRes = await request(app)
       .get('/api/products')
       .set('Authorization', `Bearer ${staffToken}`);
-    const tataSalt = prodsRes.body.find((p) => p.sku === 'SKU-1002');
-    const aashirvaad = prodsRes.body.find((p) => p.sku === 'SKU-1001');
-    assert.ok(tataSalt);
-    assert.ok(aashirvaad);
+    const lowStockProd = prodsRes.body.find((p) => p.sku === 'SKU-TEST-9002');
+    const mainProd = prodsRes.body.find((p) => p.sku === 'SKU-TEST-9001');
+    assert.ok(lowStockProd);
+    assert.ok(mainProd);
 
-    const initialAttaStock = aashirvaad.stockQty;
-    const initialSaltStock = tataSalt.stockQty;
+    const initialMainStock = mainProd.stockQty;
+    const initialLowStock = lowStockProd.stockQty;
 
     const failedSaleRes = await request(app)
       .post('/api/sales')
       .set('Authorization', `Bearer ${staffToken}`)
       .send({
         items: [
-          { productId: aashirvaad.productId, quantity: 2 },
-          { productId: tataSalt.productId, quantity: initialSaltStock + 50 },
+          { productId: mainProd.productId, quantity: 2 },
+          { productId: lowStockProd.productId, quantity: initialLowStock + 50 },
         ],
         discount: 0,
         taxPercent: 5,
@@ -216,16 +239,17 @@ describe('MongoDB Express API Integration', () => {
     const verifyRes = await request(app)
       .get('/api/products')
       .set('Authorization', `Bearer ${staffToken}`);
-    const attaAfterFail = verifyRes.body.find((p) => p.sku === 'SKU-1001');
-    const saltAfterFail = verifyRes.body.find((p) => p.sku === 'SKU-1002');
-    assert.equal(attaAfterFail.stockQty, initialAttaStock);
-    assert.equal(saltAfterFail.stockQty, initialSaltStock);
+    const mainAfterFail = verifyRes.body.find((p) => p.sku === 'SKU-TEST-9001');
+    const lowAfterFail = verifyRes.body.find((p) => p.sku === 'SKU-TEST-9002');
+    assert.equal(mainAfterFail.stockQty, initialMainStock);
+    assert.equal(lowAfterFail.stockQty, initialLowStock);
 
+    // Price is 185 * 3 = 555; discount 15 -> taxable 540; 5% tax -> 27; total -> 567
     const validSaleRes = await request(app)
       .post('/api/sales')
       .set('Authorization', `Bearer ${staffToken}`)
       .send({
-        items: [{ productId: aashirvaad.productId, quantity: 3 }],
+        items: [{ productId: mainProd.productId, quantity: 3 }],
         discount: 15,
         taxPercent: 5,
         customerName: 'Test Buyer',
@@ -233,15 +257,15 @@ describe('MongoDB Express API Integration', () => {
       });
     assert.equal(validSaleRes.status, 201);
     assert.match(validSaleRes.body.billNumber, /^INV-\d{4}-\d{4}$/);
-    assert.equal(validSaleRes.body.subtotal, 735);
+    assert.equal(validSaleRes.body.subtotal, 555);
     assert.equal(validSaleRes.body.discount, 15);
-    assert.equal(validSaleRes.body.tax, 36);
-    assert.equal(validSaleRes.body.totalAmount, 756);
+    assert.equal(validSaleRes.body.tax, 27);
+    assert.equal(validSaleRes.body.totalAmount, 567);
 
     const verifyAfterSale = await request(app)
-      .get('/api/products?q=SKU-1001')
+      .get('/api/products?q=SKU-TEST-9001')
       .set('Authorization', `Bearer ${staffToken}`);
-    assert.equal(verifyAfterSale.body[0].stockQty, initialAttaStock - 3);
+    assert.equal(verifyAfterSale.body[0].stockQty, initialMainStock - 3);
   });
 
   it('serves alerts, reorder suggestions, reports, users, and settings correctly', async () => {
