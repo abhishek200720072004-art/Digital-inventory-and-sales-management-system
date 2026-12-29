@@ -256,7 +256,7 @@ describe('MongoDB Express API Integration', () => {
         paymentStatus: 'Paid',
       });
     assert.equal(validSaleRes.status, 201);
-    assert.match(validSaleRes.body.billNumber, /^INV-\d{4}-\d{4}$/);
+    assert.match(validSaleRes.body.billNumber, /^INV-\d{8}-\d{4}$/);
     assert.equal(validSaleRes.body.subtotal, 555);
     assert.equal(validSaleRes.body.discount, 15);
     assert.equal(validSaleRes.body.tax, 27);

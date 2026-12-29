@@ -15,9 +15,10 @@
 | **Frontend Test Suite (`vitest run`)** | Passed | **6 test files, 18 tests passed** (unit utilities, mocked MongoDB REST client, DOM integration across all 12 pages) |
 | **Backend Route Tests (`server/ npm test`)** | Passed | **5/5 tests passed** (`server/tests/routes.unit.test.js` with `node --test` + `supertest`) |
 | **Backend Syntax Check (`node --check`)** | Passed | Verified all `server/src/**/*.js` and `server/tests/api.test.js` |
+| **Backend Integration Tests (`server/tests/api.test.js`)** | Passed | **6/6 tests passed** live against MongoDB Atlas (`TEST_MONGODB_URI`, then cleaned up) |
 | **Production Build (`vite build`)** | Passed | Clean `dist/` output (`index.html`, CSS, JS bundle) |
 | **Frontend Secret Scan** | Passed | 0 `service_role`, `JWT_SECRET`, or `MONGODB_URI` occurrences in `src/` |
-| **Live MongoDB Execution (`server/tests/api.test.js`)** | **Pending `MONGODB_URI`** | Local `mongod` is not installed on this machine; run `cd server && npm run test:integration` once a MongoDB Atlas or local `TEST_MONGODB_URI` is provided |
+| **Live MongoDB Atlas (`stockflow_db`)** | **Connected** | Seeded cleanly with Store Settings & Admin/Staff logins (`0` products); backend `http://localhost:5000/api` & frontend `http://localhost:5173/` running |
 
 ---
 
