@@ -1,4 +1,5 @@
 import { AlertItem, Category, Product, ReorderSuggestion, Sale, StockStatus } from '../types';
+import { parseDateValue } from './formatters';
 
 function startOfDay(date: Date): Date {
   const copy = new Date(date);
@@ -8,7 +9,7 @@ function startOfDay(date: Date): Date {
 
 export function isExpiredDate(expiryDate: string | null, referenceDate = new Date()): boolean {
   if (!expiryDate) return false;
-  const exp = startOfDay(new Date(expiryDate));
+  const exp = startOfDay(parseDateValue(expiryDate));
   if (Number.isNaN(exp.getTime())) return false;
   return exp.getTime() < startOfDay(referenceDate).getTime();
 }
@@ -19,7 +20,7 @@ export function isNearExpiryDate(
   referenceDate = new Date(),
 ): boolean {
   if (!expiryDate) return false;
-  const exp = startOfDay(new Date(expiryDate));
+  const exp = startOfDay(parseDateValue(expiryDate));
   if (Number.isNaN(exp.getTime())) return false;
   const today = startOfDay(referenceDate);
   const threshold = new Date(today);

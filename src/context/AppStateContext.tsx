@@ -167,6 +167,19 @@ function toErrorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
 }
 
+function deriveProductExpiry(
+  product: Product,
+  productBatches: ProductBatch[],
+): string | null {
+  const batchesWithExpiry = productBatches.filter((b) => b.expiryDate);
+  if (batchesWithExpiry.length === 0) return product.expiryDate;
+  const activeExpiries = batchesWithExpiry
+    .filter((b) => b.remainingQty > 0)
+    .map((b) => b.expiryDate as string)
+    .sort();
+  return activeExpiries[0] ?? null;
+}
+
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const backendMode: BackendMode = isMongoApiConfigured ? 'mongodb' : 'demo';
   const isRemote = backendMode === 'mongodb';
@@ -180,7 +193,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const [categories, setCategories] = useState<Category[]>(isRemote ? [] : INITIAL_CATEGORIES);
   const [products, setProducts] = useState<Product[]>(isRemote ? [] : INITIAL_PRODUCTS);
-  const [batches, setBatches] = useState<ProductBatch[]>([]);
+  const [remoteBatches, setRemoteBatches] = useState<ProductBatch[]>([]);
+  const [demoBatches, setDemoBatches] = useState<ProductBatch[]>([]);
+  const batches = isRemote ? remoteBatches : demoBatches;
   const [suppliers, setSuppliers] = useState<Supplier[]>(isRemote ? [] : INITIAL_SUPPLIERS);
   const [purchases, setPurchases] = useState<Purchase[]>(isRemote ? [] : INITIAL_PURCHASES);
   const [sales, setSales] = useState<Sale[]>(isRemote ? [] : INITIAL_SALES);
@@ -237,7 +252,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
       setCategories(cats);
       setProducts(prods);
-      setBatches(activeBatches);
+      setRemoteBatches(activeBatches);
       setSales(salesList);
       setRemoteMovements(movementsList);
       setRemoteNotifications(notifList);
@@ -507,6 +522,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (input.price < 0 || input.costPrice < 0 || input.stockQty < 0) {
       return { ok: false, error: 'Values cannot be negative.' };
     }
+    if (input.minStockLevel < 0 || input.reorderQty < 0) {
+      return { ok: false, error: 'Stock thresholds cannot be negative.' };
+    }
 
     if (backendMode === 'mongodb') {
       try {
@@ -638,14 +656,20 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
     const supplier = suppliers.find((s) => s.supplierId === payload.supplierId);
     if (!supplier) return { ok: false, error: 'Please select a valid supplier.' };
+    if (!payload.purchaseDate) {
+      return { ok: false, error: 'Purchase date is required.' };
+    }
     if (payload.items.length === 0) {
       return { ok: false, error: 'Add at least one product to record a purchase.' };
     }
     for (const line of payload.items) {
+      if (!products.some((p) => p.productId === line.productId)) {
+        return { ok: false, error: 'Select a valid product for every purchase line.' };
+      }
       if (!Number.isInteger(line.quantity) || line.quantity <= 0) {
         return { ok: false, error: 'Purchase quantity must be a positive whole number.' };
       }
-      if (line.costPrice < 0) {
+      if (!Number.isFinite(line.costPrice) || line.costPrice < 0) {
         return { ok: false, error: 'Cost price cannot be negative.' };
       }
     }
@@ -664,6 +688,19 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       };
     });
 
+    const receivedAt = new Date().toISOString();
+    const newBatches: ProductBatch[] = purchaseItems.map((item, idx) => ({
+      batchId: `batch-${purchaseId}-${idx}`,
+      productId: item.productId,
+      purchaseItemId: item.purchaseItemId,
+      initialQty: item.quantity,
+      remainingQty: item.quantity,
+      costPrice: item.costPrice,
+      expiryDate: item.expiryDate,
+      receivedAt,
+    }));
+    const nextBatches = [...demoBatches, ...newBatches];
+
     const totalCost = roundMoney(
       purchaseItems.reduce((sum, item) => sum + item.quantity * item.costPrice, 0),
     );
@@ -678,22 +715,21 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     };
 
     setPurchases((prev) => [created, ...prev]);
+    setDemoBatches(nextBatches);
     setProducts((prev) =>
       prev.map((prod) => {
         const matchingLines = purchaseItems.filter((i) => i.productId === prod.productId);
         if (matchingLines.length === 0) return prod;
         const addedQty = matchingLines.reduce((sum, l) => sum + l.quantity, 0);
         const latestLine = matchingLines[matchingLines.length - 1];
-        const candidateExpiries = [
-          prod.expiryDate,
-          ...matchingLines.map((l) => l.expiryDate),
-        ].filter((d): d is string => Boolean(d));
-        candidateExpiries.sort();
         return {
           ...prod,
           stockQty: prod.stockQty + addedQty,
           costPrice: latestLine.costPrice,
-          expiryDate: candidateExpiries[0] ?? prod.expiryDate,
+          expiryDate: deriveProductExpiry(
+            prod,
+            nextBatches.filter((b) => b.productId === prod.productId),
+          ),
         };
       }),
     );
@@ -718,20 +754,27 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    const saleItemsInput: { product: Product; quantity: number }[] = [];
+    const requestedQty = new Map<string, number>();
     for (const line of payload.items) {
       const prod = products.find((p) => p.productId === line.productId);
       if (!prod) return { ok: false, error: 'Selected product no longer exists.' };
       if (!Number.isInteger(line.quantity) || line.quantity <= 0) {
         return { ok: false, error: `Invalid quantity for ${prod.productName}.` };
       }
-      if (line.quantity > prod.stockQty) {
+      requestedQty.set(prod.productId, (requestedQty.get(prod.productId) ?? 0) + line.quantity);
+    }
+
+    const saleItemsInput: { product: Product; quantity: number }[] = [];
+    for (const [productId, quantity] of requestedQty) {
+      const prod = products.find((p) => p.productId === productId);
+      if (!prod) return { ok: false, error: 'Selected product no longer exists.' };
+      if (quantity > prod.stockQty) {
         return {
           ok: false,
           error: `Insufficient stock for ${prod.productName}. Available: ${prod.stockQty}.`,
         };
       }
-      saleItemsInput.push({ product: prod, quantity: line.quantity });
+      saleItemsInput.push({ product: prod, quantity });
     }
 
     const totals = calculateBillingTotals(
@@ -769,11 +812,40 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     };
 
     setSales((prev) => [created, ...prev]);
+
+    const nextBatches = demoBatches.map((batch) => ({ ...batch }));
+    for (const entry of saleItemsInput) {
+      let remainingToConsume = entry.quantity;
+      const candidates = nextBatches
+        .filter((b) => b.productId === entry.product.productId && b.remainingQty > 0)
+        .sort((a, b) => {
+          if (a.expiryDate && b.expiryDate && a.expiryDate !== b.expiryDate) {
+            return a.expiryDate < b.expiryDate ? -1 : 1;
+          }
+          if (a.expiryDate && !b.expiryDate) return -1;
+          if (!a.expiryDate && b.expiryDate) return 1;
+          return a.receivedAt < b.receivedAt ? -1 : a.receivedAt > b.receivedAt ? 1 : 0;
+        });
+      for (const batch of candidates) {
+        if (remainingToConsume <= 0) break;
+        const take = Math.min(batch.remainingQty, remainingToConsume);
+        batch.remainingQty -= take;
+        remainingToConsume -= take;
+      }
+    }
+    setDemoBatches(nextBatches);
     setProducts((prev) =>
       prev.map((prod) => {
         const line = saleItemsInput.find((s) => s.product.productId === prod.productId);
         if (!line) return prod;
-        return { ...prod, stockQty: Math.max(0, prod.stockQty - line.quantity) };
+        return {
+          ...prod,
+          stockQty: Math.max(0, prod.stockQty - line.quantity),
+          expiryDate: deriveProductExpiry(
+            prod,
+            nextBatches.filter((b) => b.productId === prod.productId),
+          ),
+        };
       }),
     );
 
@@ -852,6 +924,20 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, error: 'Name, username, and email are required.' };
     }
 
+    const target = users.find((u) => u.userId === userId);
+    if (!target) return { ok: false, error: 'User not found.' };
+    if (target.userId === currentUser?.userId && input.role !== target.role) {
+      return { ok: false, error: 'You cannot change your own role. Ask another administrator.' };
+    }
+    if (target.role === 'admin' && input.role !== 'admin') {
+      const otherAdmins = users.filter(
+        (u) => u.userId !== userId && u.role === 'admin' && u.isActive,
+      ).length;
+      if (otherAdmins === 0) {
+        return { ok: false, error: 'At least one active administrator account is required.' };
+      }
+    }
+
     if (backendMode === 'mongodb') {
       try {
         const updated = await mongoUpdateUser(userId, input);
@@ -860,6 +946,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         return { ok: false, error: toErrorMessage(err, 'Failed to update user.') };
       }
+    }
+
+    if (
+      accounts.some(
+        (a) =>
+          a.userId !== userId &&
+          (a.username.toLowerCase() === input.username.trim().toLowerCase() ||
+            a.email.toLowerCase() === input.email.trim().toLowerCase()),
+      )
+    ) {
+      return { ok: false, error: 'Username or email is already registered.' };
     }
 
     setAccounts((prev) =>

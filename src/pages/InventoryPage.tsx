@@ -58,15 +58,15 @@ export function InventoryPage() {
     const totalStockValue = products.reduce((sum, p) => sum + p.stockQty * p.price, 0);
     const totalUnits = products.reduce((sum, p) => sum + p.stockQty, 0);
     const belowMin = products.filter((p) => p.stockQty <= p.minStockLevel).length;
-    const expiringOrExpired = products.filter(
-      (p) =>
-        p.stockQty > 0 &&
-        (isExpiredDate(p.expiryDate) ||
-          isNearExpiryDate(p.expiryDate, settings.nearExpiryDays)),
+    const expiringOrExpiredBatches = batches.filter(
+      (b) =>
+        b.remainingQty > 0 &&
+        (isExpiredDate(b.expiryDate) ||
+          isNearExpiryDate(b.expiryDate, settings.nearExpiryDays)),
     ).length;
 
-    return { totalStockValue, totalUnits, belowMin, expiringOrExpired };
-  }, [products, settings.nearExpiryDays]);
+    return { totalStockValue, totalUnits, belowMin, expiringOrExpiredBatches };
+  }, [products, batches, settings.nearExpiryDays]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -83,6 +83,10 @@ export function InventoryPage() {
   }, [enriched, search, categoryFilter, statusFilter]);
 
   const exportCsv = () => {
+    const escapeCsv = (value: string | number | null | undefined) => {
+      const text = value == null ? '' : String(value);
+      return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
     const headers = [
       'SKU',
       'Product Name',
@@ -97,24 +101,28 @@ export function InventoryPage() {
     const lines = filtered.map((r) =>
       [
         r.sku,
-        `"${r.productName.replace(/"/g, '""')}"`,
-        `"${r.categoryName.replace(/"/g, '""')}"`,
+        r.productName,
+        r.categoryName,
         r.stockQty,
         r.price,
         r.minStockLevel,
         r.reorderQty,
         r.expiryDate ?? '',
         r.status,
-      ].join(','),
+      ]
+        .map(escapeCsv)
+        .join(','),
     );
-    const csv = [headers.join(','), ...lines].join('\n');
+    const csv = [headers.join(','), ...lines].join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `stockflow-inventory-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
   };
 
   type InventoryRow = Product & { categoryName: string; status: StockStatus };
@@ -308,7 +316,7 @@ export function InventoryPage() {
         />
         <KpiCard
           title="Near / Expired Batches"
-          value={`${kpis.expiringOrExpired} Batches`}
+          value={`${kpis.expiringOrExpiredBatches} Batches`}
           tone="danger"
         />
       </section>

@@ -1,8 +1,56 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Save } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { FormField, inputClassName } from '../components/common/FormField';
 import { useAppState } from '../context/AppStateContext';
+import { Product } from '../types';
+
+function ThresholdInput({
+  value,
+  ariaLabel,
+  onCommit,
+}: {
+  value: number;
+  ariaLabel: string;
+  onCommit: (next: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const commit = () => {
+    const parsed = Number(draft);
+    const next =
+      draft.trim() !== '' && Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : value;
+    if (next === value) {
+      setDraft(String(value));
+      return;
+    }
+    setDraft(String(next));
+    onCommit(next);
+  };
+
+  return (
+    <input
+      type="number"
+      min="0"
+      step="1"
+      aria-label={ariaLabel}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commit();
+        }
+      }}
+      className="w-20 rounded border border-light-outline-variant px-2 py-1 text-right text-sm tabular-nums"
+    />
+  );
+}
 
 export function SettingsPage() {
   const { settings, products, updateSettings, updateProduct } = useAppState();
@@ -33,6 +81,19 @@ export function SettingsPage() {
       res.ok
         ? { type: 'success', text: 'Store settings and alert thresholds updated.' }
         : { type: 'error', text: res.error ?? 'Failed to save settings.' },
+    );
+  };
+
+  const commitThreshold = async (
+    product: Product,
+    patch: { minStockLevel?: number; reorderQty?: number },
+  ) => {
+    const { productId: _id, ...rest } = product;
+    const res = await updateProduct(product.productId, { ...rest, ...patch });
+    setFeedback(
+      res.ok
+        ? { type: 'success', text: `Updated stock thresholds for "${product.productName}".` }
+        : { type: 'error', text: res.error ?? 'Failed to update stock thresholds.' },
     );
   };
 
@@ -198,35 +259,17 @@ export function SettingsPage() {
                   <td className="px-3 py-2.5 font-medium">{p.productName}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{p.stockQty}</td>
                   <td className="px-3 py-2.5 text-right">
-                    <input
-                      type="number"
-                      min="0"
-                      aria-label={`Min stock level for ${p.productName}`}
+                    <ThresholdInput
+                      ariaLabel={`Min stock level for ${p.productName}`}
                       value={p.minStockLevel}
-                      onChange={(e) => {
-                        const { productId: _id, ...rest } = p;
-                        void updateProduct(p.productId, {
-                          ...rest,
-                          minStockLevel: Math.max(0, Number(e.target.value) || 0),
-                        });
-                      }}
-                      className="w-20 rounded border border-light-outline-variant px-2 py-1 text-right text-sm tabular-nums"
+                      onCommit={(next) => void commitThreshold(p, { minStockLevel: next })}
                     />
                   </td>
                   <td className="px-3 py-2.5 text-right">
-                    <input
-                      type="number"
-                      min="0"
-                      aria-label={`Reorder quantity for ${p.productName}`}
+                    <ThresholdInput
+                      ariaLabel={`Reorder quantity for ${p.productName}`}
                       value={p.reorderQty}
-                      onChange={(e) => {
-                        const { productId: _id, ...rest } = p;
-                        void updateProduct(p.productId, {
-                          ...rest,
-                          reorderQty: Math.max(0, Number(e.target.value) || 0),
-                        });
-                      }}
-                      className="w-20 rounded border border-light-outline-variant px-2 py-1 text-right text-sm tabular-nums"
+                      onCommit={(next) => void commitThreshold(p, { reorderQty: next })}
                     />
                   </td>
                 </tr>
