@@ -52,7 +52,12 @@ export function StaffDashboardPage() {
     {
       key: 'status',
       header: 'Payment',
-      render: (s) => <StatusBadge label={s.paymentStatus} tone="success" />,
+      render: (s) => (
+        <StatusBadge
+          label={s.paymentStatus}
+          tone={s.paymentStatus === 'Paid' ? 'success' : 'warning'}
+        />
+      ),
     },
     {
       key: 'total',

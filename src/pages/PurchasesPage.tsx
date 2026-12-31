@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Eye, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import { Button } from '../components/common/Button';
@@ -50,8 +50,12 @@ export function PurchasesPage() {
     }
   }, [supplierId, suppliers]);
 
+  const prefillConsumedRef = useRef(false);
+
   useEffect(() => {
     if (prefill?.prefillProductId) {
+      if (prefillConsumedRef.current) return;
+      prefillConsumedRef.current = true;
       setLines([
         {
           productId: prefill.prefillProductId,
@@ -114,6 +118,29 @@ export function PurchasesPage() {
     e.preventDefault();
     setFeedback(null);
 
+    if (suppliers.length === 0) {
+      setFeedback({
+        type: 'error',
+        text: 'Add a supplier on the Suppliers page before recording a purchase.',
+      });
+      return;
+    }
+    if (products.length === 0) {
+      setFeedback({
+        type: 'error',
+        text: 'Add a product on the Products page before recording a purchase.',
+      });
+      return;
+    }
+    if (!supplierId) {
+      setFeedback({ type: 'error', text: 'Please select a supplier.' });
+      return;
+    }
+    if (!purchaseDate) {
+      setFeedback({ type: 'error', text: 'Purchase date is required.' });
+      return;
+    }
+
     const parsedItems = lines.map((l) => ({
       productId: l.productId,
       quantity: Number(l.quantity),
@@ -138,11 +165,19 @@ export function PurchasesPage() {
         type: 'success',
         text: `Purchase recorded (${formatCurrency(res.data.totalCost, settings.currencySymbol)}) and product stock increased automatically.`,
       });
+      const firstProduct = products[0];
+      const matchingLines = res.data.items.filter(
+        (item) => item.productId === firstProduct?.productId,
+      );
+      const latestCost =
+        matchingLines.length > 0
+          ? matchingLines[matchingLines.length - 1].costPrice
+          : firstProduct?.costPrice ?? 0;
       setLines([
         {
-          productId: products[0]?.productId ?? '',
+          productId: firstProduct?.productId ?? '',
           quantity: '10',
-          costPrice: String(products[0]?.costPrice ?? 0),
+          costPrice: String(latestCost),
           expiryDate: '',
         },
       ]);
@@ -150,6 +185,8 @@ export function PurchasesPage() {
       setSubmitting(false);
     }
   };
+
+  const canRecordPurchase = suppliers.length > 0 && products.length > 0;
 
   const columns: TableColumn<Purchase>[] = [
     {
@@ -361,8 +398,15 @@ export function PurchasesPage() {
           ))}
         </div>
 
-        <div className="flex justify-end">
-          <Button type="submit" disabled={submitting}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-3">
+          {!canRecordPurchase && (
+            <p className="text-xs text-light-on-surface-variant sm:mr-auto">
+              {suppliers.length === 0
+                ? 'Add a supplier on the Suppliers page to record purchases.'
+                : 'Add a product on the Products page to record purchases.'}
+            </p>
+          )}
+          <Button type="submit" disabled={submitting || !canRecordPurchase}>
             <ShoppingCart className="w-4 h-4" aria-hidden="true" />
             <span>{submitting ? 'Saving Purchase...' : 'Save Purchase & Update Stock'}</span>
           </Button>

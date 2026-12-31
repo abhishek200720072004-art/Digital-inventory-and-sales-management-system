@@ -58,9 +58,14 @@ export function ReportsPage() {
         return true;
       })
       .reduce((sum, p) => sum + p.totalCost, 0);
-    const grossProfit = totalRevenue - totalCost;
+    const netSales = filteredSales.reduce(
+      (sum, s) => sum + Math.max(0, s.subtotal - s.discount),
+      0,
+    );
+    const grossProfit = netSales - totalCost;
     return {
       totalRevenue,
+      netSales,
       totalCost,
       totalPurchases,
       grossProfit,
@@ -91,11 +96,14 @@ export function ReportsPage() {
     }
 
     for (const s of filteredSales) {
+      const grossTotal = s.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+      const netSale = Math.max(0, s.subtotal - s.discount);
+      const netRatio = grossTotal > 0 ? netSale / grossTotal : 0;
       for (const item of s.items) {
         const entry = statsMap.get(item.productId);
         if (!entry) continue;
         entry.unitsSold += item.quantity;
-        entry.revenue += item.quantity * item.unitPrice;
+        entry.revenue += item.quantity * item.unitPrice * netRatio;
         entry.cost += item.quantity * item.costPriceSnapshot;
       }
     }
@@ -175,7 +183,7 @@ export function ReportsPage() {
     },
     {
       key: 'sales',
-      header: 'Sales Amount',
+      header: 'Net Sales Amount',
       align: 'right',
       render: (r) => (
         <span className="tabular-nums">{formatCurrency(r.revenue, settings.currencySymbol)}</span>
@@ -444,8 +452,8 @@ export function ReportsPage() {
         <div className="flex flex-col gap-6">
           <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <KpiCard
-              title="Sales Revenue"
-              value={formatCurrency(salesSummary.totalRevenue, settings.currencySymbol)}
+              title="Net Sales Revenue (excl. tax)"
+              value={formatCurrency(salesSummary.netSales, settings.currencySymbol)}
             />
             <KpiCard
               title="Purchase Cost (COGS)"
