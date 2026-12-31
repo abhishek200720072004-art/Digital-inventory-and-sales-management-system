@@ -64,13 +64,6 @@ export function LoginPage() {
     }
   };
 
-  const fillDemo = (email: string) => {
-    setIdentifier(email);
-    setPassword('password123');
-    setFieldErrors({});
-    setAuthError(null);
-  };
-
   return (
     <div className="min-h-screen bg-light-background flex flex-col justify-center items-center p-4">
       <div className="w-full max-w-md bg-white border border-light-outline-variant rounded-md shadow-sm p-6 sm:p-8">
@@ -174,34 +167,11 @@ export function LoginPage() {
           </Button>
         </form>
 
-        <div className="mt-6 pt-5 border-t border-light-outline-variant">
-          <div className="flex items-center justify-between mb-2.5">
-            <p className="text-xs font-medium text-light-on-surface-variant">
-              Demo Credentials ({backendMode === 'mongodb' ? 'MongoDB API' : 'Local Demo Mode'})
-            </p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => fillDemo('admin@stockflow.in')}
-              className="text-left p-2.5 rounded border border-light-outline-variant bg-light-background hover:bg-light-surface-container transition-colors"
-            >
-              <p className="text-xs font-semibold text-light-on-surface">Admin Demo</p>
-              <p className="text-[11px] text-light-outline font-mono truncate">
-                admin@stockflow.in
-              </p>
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemo('staff@stockflow.in')}
-              className="text-left p-2.5 rounded border border-light-outline-variant bg-light-background hover:bg-light-surface-container transition-colors"
-            >
-              <p className="text-xs font-semibold text-light-on-surface">Staff Demo</p>
-              <p className="text-[11px] text-light-outline font-mono truncate">
-                staff@stockflow.in
-              </p>
-            </button>
-          </div>
+        <div className="mt-6 pt-4 border-t border-light-outline-variant flex items-center justify-between text-xs text-light-on-surface-variant">
+          <span>Authentication Mode</span>
+          <span className="font-medium text-light-on-surface">
+            {backendMode === 'mongodb' ? 'MongoDB API (JWT + HttpOnly Cookie)' : 'Local Test Mode'}
+          </span>
         </div>
       </div>
     </div>

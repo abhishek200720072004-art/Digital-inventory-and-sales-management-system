@@ -780,7 +780,8 @@ Verify every item below before final college project submission:
 - [ ] Every button, form, modal, chart, search bar, and filter is functional with loading, empty, success, and error states.
 - [ ] `prd.md` and `design-preference/` remain unmodified.
 - [ ] Production app deployed, database connectivity verified, and demo Admin + Staff accounts seeded.
-- [ ] `README.md` completed with clear local setup, `.env.example`, Supabase migration steps, and execution instructions.
+- [x] `README.md` completed with clear local setup, `.env.example`, MongoDB setup, and execution instructions.
+- [x] **Phase 6 Completed:** Removed Supabase completely, connected React frontend to Express + MongoDB Atlas (`VITE_API_URL`), hardened JWT (`HttpOnly` cookie + `sessionStorage` Bearer + `401` auto-logout + `CLIENT_ORIGIN` CORS allowlist + Vercel/Render deployment configs), verified live Atlas tests, and documented in `AUTHENTICATION_INTEGRATION_REPORT.md`.
 - [ ] All **Open Questions** below resolved or documented in project decisions.
 
 ---

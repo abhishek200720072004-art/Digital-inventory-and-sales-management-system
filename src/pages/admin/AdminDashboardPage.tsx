@@ -26,7 +26,7 @@ import { isExpiredDate, isNearExpiryDate } from '../../utils/stockStatus';
 type PeriodTab = 'daily' | 'weekly' | 'monthly';
 
 export function AdminDashboardPage() {
-  const { products, sales, alerts, settings } = useAppState();
+  const { products, categories, sales, alerts, settings } = useAppState();
   const [period, setPeriod] = useState<PeriodTab>('daily');
 
   const todayKey = new Date().toISOString().slice(0, 10);
@@ -35,27 +35,35 @@ export function AdminDashboardPage() {
     const todaysSales = sales.filter((s) => s.saleDate.slice(0, 10) === todayKey);
     const todayRevenue = todaysSales.reduce((sum, s) => sum + s.totalAmount, 0);
     const totalRevenue = sales.reduce((sum, s) => sum + s.totalAmount, 0);
+    const totalStockUnits = products.reduce((sum, p) => sum + Math.max(0, p.stockQty), 0);
     const lowStockCount = products.filter(
       (p) => p.stockQty > 0 && p.stockQty <= p.minStockLevel,
     ).length;
     const outOfStockCount = products.filter((p) => p.stockQty <= 0).length;
-    const expiringCount = products.filter(
+    const expiredCount = products.filter(
+      (p) => p.stockQty > 0 && isExpiredDate(p.expiryDate),
+    ).length;
+    const nearExpiryCount = products.filter(
       (p) =>
         p.stockQty > 0 &&
-        (isExpiredDate(p.expiryDate) ||
-          isNearExpiryDate(p.expiryDate, settings.nearExpiryDays)),
+        !isExpiredDate(p.expiryDate) &&
+        isNearExpiryDate(p.expiryDate, settings.nearExpiryDays),
     ).length;
 
     return {
       totalProducts: products.length,
+      totalCategories: categories.length,
+      totalStockUnits,
       todaySalesCount: todaysSales.length,
       todayRevenue,
       totalRevenue,
       lowStockCount,
       outOfStockCount,
-      expiringCount,
+      nearExpiryCount,
+      expiredCount,
+      expiringCount: expiredCount + nearExpiryCount,
     };
-  }, [products, sales, settings.nearExpiryDays, todayKey]);
+  }, [products, categories.length, sales, settings.nearExpiryDays, todayKey]);
 
   const chartData = useMemo(
     () => buildSalesSeries(sales, period),
@@ -153,7 +161,7 @@ export function AdminDashboardPage() {
         <KpiCard
           title="Total Products"
           value={kpis.totalProducts}
-          subtitle="Active catalog SKUs"
+          subtitle={`${kpis.totalCategories} categories · ${kpis.totalStockUnits} in stock`}
           icon={<Package className="w-4 h-4" aria-hidden="true" />}
         />
         <KpiCard
@@ -187,7 +195,7 @@ export function AdminDashboardPage() {
         <KpiCard
           title="Expiring Products"
           value={kpis.expiringCount}
-          subtitle={`Within ${settings.nearExpiryDays}d or expired`}
+          subtitle={`${kpis.nearExpiryCount} near expiry (${settings.nearExpiryDays}d) · ${kpis.expiredCount} expired`}
           tone="danger"
           icon={<Clock className="w-4 h-4" aria-hidden="true" />}
         />
@@ -232,23 +240,29 @@ export function AdminDashboardPage() {
               </Link>
             </div>
             <div className="flex flex-col gap-2.5 max-h-64 overflow-y-auto pr-1">
-              {alerts.slice(0, 6).map((alert) => (
-                <div
-                  key={alert.id}
-                  className="p-3 rounded border border-light-outline-variant bg-light-background flex items-start justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-light-on-surface truncate">
-                      {alert.productName}
-                    </p>
-                    <p className="text-xs text-light-on-surface-variant mt-0.5">
-                      Qty: <span className="font-semibold tabular-nums">{alert.currentQty}</span>
-                      {alert.expiryDate ? ` · Exp: ${alert.expiryDate}` : ''}
-                    </p>
+              {alerts.length === 0 ? (
+                <p className="text-sm text-light-on-surface-variant py-6 text-center">
+                  No active low-stock or expiry alerts.
+                </p>
+              ) : (
+                alerts.slice(0, 6).map((alert) => (
+                  <div
+                    key={alert.id}
+                    className="p-3 rounded border border-light-outline-variant bg-light-background flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-light-on-surface truncate">
+                        {alert.productName}
+                      </p>
+                      <p className="text-xs text-light-on-surface-variant mt-0.5">
+                        Qty: <span className="font-semibold tabular-nums">{alert.currentQty}</span>
+                        {alert.expiryDate ? ` · Exp: ${alert.expiryDate}` : ''}
+                      </p>
+                    </div>
+                    <StatusBadge label={alert.type} />
                   </div>
-                  <StatusBadge label={alert.type} />
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
           <Link
@@ -284,26 +298,32 @@ export function AdminDashboardPage() {
         <div className="bg-white border border-light-outline-variant rounded-md p-5 shadow-sm flex flex-col gap-3">
           <h2 className="text-base font-semibold text-light-on-surface">Top Selling Products</h2>
           <div className="divide-y divide-light-outline-variant">
-            {topSelling.map((item, idx) => (
-              <div key={item.name} className="py-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-6 h-6 rounded-full bg-light-surface-container text-xs font-semibold flex items-center justify-center shrink-0 tabular-nums">
-                    {idx + 1}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-light-on-surface truncate">
-                      {item.name}
-                    </p>
-                    <p className="text-xs text-light-on-surface-variant tabular-nums">
-                      {item.units} units sold
-                    </p>
+            {topSelling.length === 0 ? (
+              <p className="text-sm text-light-on-surface-variant py-6 text-center">
+                No sales recorded yet.
+              </p>
+            ) : (
+              topSelling.map((item, idx) => (
+                <div key={item.name} className="py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-6 h-6 rounded-full bg-light-surface-container text-xs font-semibold flex items-center justify-center shrink-0 tabular-nums">
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-light-on-surface truncate">
+                        {item.name}
+                      </p>
+                      <p className="text-xs text-light-on-surface-variant tabular-nums">
+                        {item.units} units sold
+                      </p>
+                    </div>
                   </div>
+                  <span className="text-sm font-semibold text-light-on-surface tabular-nums shrink-0">
+                    {formatCurrency(item.amount, settings.currencySymbol)}
+                  </span>
                 </div>
-                <span className="text-sm font-semibold text-light-on-surface tabular-nums shrink-0">
-                  {formatCurrency(item.amount, settings.currencySymbol)}
-                </span>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </section>

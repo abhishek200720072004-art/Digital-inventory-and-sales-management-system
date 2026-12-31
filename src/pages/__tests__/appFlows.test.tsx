@@ -1,5 +1,14 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../lib/mongoApiClient', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/mongoApiClient')>();
+  return {
+    ...actual,
+    isMongoApiConfigured: false,
+  };
+});
+
 import App from '../../App';
 
 function renderAppAt(path = '/login') {
@@ -8,8 +17,12 @@ function renderAppAt(path = '/login') {
 }
 
 function loginAs(role: 'admin' | 'staff') {
-  const demoBtn = screen.getByText(role === 'admin' ? 'Admin Demo' : 'Staff Demo');
-  fireEvent.click(demoBtn);
+  fireEvent.change(screen.getByLabelText(/username or email/i), {
+    target: { value: role === 'admin' ? 'admin@stockflow.in' : 'staff@stockflow.in' },
+  });
+  fireEvent.change(screen.getByLabelText(/password/i, { selector: 'input' }), {
+    target: { value: 'password123' },
+  });
   fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
 }
 

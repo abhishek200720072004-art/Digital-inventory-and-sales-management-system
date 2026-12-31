@@ -60,6 +60,14 @@ export async function mongoGetMe(): Promise<User> {
   return res.user;
 }
 
+export async function mongoLogout(): Promise<void> {
+  try {
+    await mongoRequest<{ ok: boolean }>('/auth/logout', { method: 'POST' });
+  } finally {
+    setStoredMongoToken(null);
+  }
+}
+
 export const mongoListCategories = () => mongoRequest<Category[]>('/categories');
 export const mongoCreateCategory = (input: Omit<Category, 'categoryId'>) =>
   mongoRequest<Category>('/categories', { method: 'POST', body: JSON.stringify(input) });

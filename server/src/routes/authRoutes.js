@@ -1,6 +1,11 @@
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
-import { requireAuth, signAuthToken } from '../middleware/auth.js';
+import {
+  clearAuthCookie,
+  requireAuth,
+  setAuthCookie,
+  signAuthToken,
+} from '../middleware/auth.js';
 import { User } from '../models/User.js';
 import { serializeUser } from '../services/inventoryHelpers.js';
 
@@ -35,10 +40,16 @@ authRoutes.post('/login', async (req, res) => {
     }
 
     const token = signAuthToken(user);
+    setAuthCookie(res, token);
     return res.json({ token, user: serializeUser(user) });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Authentication failed.' });
   }
+});
+
+authRoutes.post('/logout', (_req, res) => {
+  clearAuthCookie(res);
+  return res.json({ ok: true });
 });
 
 authRoutes.get('/me', requireAuth, (req, res) => {

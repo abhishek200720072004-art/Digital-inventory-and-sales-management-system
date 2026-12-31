@@ -1,22 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const storageMap = new Map<string, string>();
-const mockLocalStorage = {
-  getItem: (key: string) => storageMap.get(key) ?? null,
+const sessionMap = new Map<string, string>();
+const legacyLocalMap = new Map<string, string>();
+const makeStorage = (map: Map<string, string>) => ({
+  getItem: (key: string) => map.get(key) ?? null,
   setItem: (key: string, value: string) => {
-    storageMap.set(key, value);
+    map.set(key, value);
   },
   removeItem: (key: string) => {
-    storageMap.delete(key);
+    map.delete(key);
   },
-};
+});
 
 describe('MongoDB frontend REST client & service wrappers', () => {
   beforeEach(() => {
     vi.resetModules();
-    storageMap.clear();
+    sessionMap.clear();
+    legacyLocalMap.clear();
     vi.stubEnv('VITE_API_URL', 'http://localhost:5000/api/');
-    vi.stubGlobal('window', { localStorage: mockLocalStorage });
+    vi.stubGlobal('window', {
+      sessionStorage: makeStorage(sessionMap),
+      localStorage: makeStorage(legacyLocalMap),
+    });
   });
 
   afterEach(() => {
@@ -59,19 +64,25 @@ describe('MongoDB frontend REST client & service wrappers', () => {
       });
     vi.stubGlobal('fetch', fetchMock);
 
-    const { getStoredMongoToken, isMongoApiConfigured } = await import('../../lib/mongoApiClient');
-    const { mongoGetMe, mongoLogin } = await import('../mongoApi');
+    const {
+      getStoredMongoToken,
+      isMongoApiConfigured,
+      setUnauthorizedHandler,
+    } = await import('../../lib/mongoApiClient');
+    const { mongoGetMe, mongoLogin, mongoLogout } = await import('../mongoApi');
 
     expect(isMongoApiConfigured).toBe(true);
 
     const loginRes = await mongoLogin('admin', 'password123');
     expect(loginRes.token).toBe('jwt-abc-123');
     expect(getStoredMongoToken()).toBe('jwt-abc-123');
+    expect(legacyLocalMap.size).toBe(0);
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
       'http://localhost:5000/api/auth/login',
       expect.objectContaining({
         method: 'POST',
+        credentials: 'include',
       }),
     );
 
@@ -81,6 +92,28 @@ describe('MongoDB frontend REST client & service wrappers', () => {
     const [, secondCallOpts] = fetchMock.mock.calls[1];
     const headers = secondCallOpts.headers as Headers;
     expect(headers.get('Authorization')).toBe('Bearer jwt-abc-123');
+    expect(secondCallOpts.credentials).toBe('include');
+
+    // Verify 401 unauthorized handler clears token and notifies session state
+    const onUnauth = vi.fn();
+    setUnauthorizedHandler(onUnauth);
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: 'Invalid or expired authentication token.' }),
+    });
+    await expect(mongoGetMe()).rejects.toThrow('Invalid or expired authentication token.');
+    expect(onUnauth).toHaveBeenCalledTimes(1);
+    expect(getStoredMongoToken()).toBeNull();
+
+    // Verify logout calls /auth/logout and clears session token
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true }) });
+    await mongoLogout();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:5000/api/auth/logout',
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    );
+    expect(getStoredMongoToken()).toBeNull();
   });
 
   it('propagates backend API error messages on non-2xx responses', async () => {
@@ -104,7 +137,7 @@ describe('MongoDB frontend REST client & service wrappers', () => {
   });
 
   it('calls CRUD, purchase, report, user, and settings endpoints with expected payloads', async () => {
-    storageMap.set('stockflow_mongo_token', 'tok-admin');
+    sessionMap.set('stockflow_mongo_token', 'tok-admin');
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => [],

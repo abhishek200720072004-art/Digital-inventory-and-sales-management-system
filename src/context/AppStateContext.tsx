@@ -13,6 +13,7 @@ import {
   getStoredMongoToken,
   isMongoApiConfigured,
   setStoredMongoToken,
+  setUnauthorizedHandler,
 } from '../lib/mongoApiClient';
 import {
   mongoCreateCategory,
@@ -35,6 +36,7 @@ import {
   mongoListSuppliers,
   mongoListUsers,
   mongoLogin,
+  mongoLogout,
   mongoMarkNotificationRead,
   mongoProcessSale,
   mongoRecordPurchase,
@@ -256,11 +258,27 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     await loadRemoteData(remoteUser);
   }, [isRemote, remoteUser, loadRemoteData]);
 
+  const clearRemoteSessionState = useCallback(() => {
+    setRemoteUser(null);
+    setRemoteUsers([]);
+    setCategories([]);
+    setProducts([]);
+    setBatches([]);
+    setSuppliers([]);
+    setPurchases([]);
+    setSales([]);
+    setRemoteMovements([]);
+    setRemoteNotifications([]);
+    setRemoteReorderSuggestions([]);
+  }, []);
+
   useEffect(() => {
     if (backendMode === 'demo') {
       setIsInitializing(false);
       return;
     }
+
+    setUnauthorizedHandler(clearRemoteSessionState);
 
     let mounted = true;
     const bootstrapMongo = async () => {
@@ -274,7 +292,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         }
       } catch {
         setStoredMongoToken(null);
-        if (mounted) setRemoteUser(null);
+        if (mounted) clearRemoteSessionState();
       } finally {
         if (mounted) setIsInitializing(false);
       }
@@ -283,8 +301,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       mounted = false;
+      setUnauthorizedHandler(null);
     };
-  }, [backendMode, loadRemoteData]);
+  }, [backendMode, loadRemoteData, clearRemoteSessionState]);
 
   const alerts = useMemo(
     () => buildAlertsList(products, categories, settings.nearExpiryDays),
@@ -377,8 +396,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     if (backendMode === 'mongodb') {
-      setStoredMongoToken(null);
-      setRemoteUser(null);
+      try {
+        await mongoLogout();
+      } catch {
+        setStoredMongoToken(null);
+      } finally {
+        clearRemoteSessionState();
+      }
       return;
     }
     setDemoUserId(null);

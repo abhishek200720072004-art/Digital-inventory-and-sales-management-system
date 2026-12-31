@@ -86,6 +86,34 @@ describe('Express MongoDB API Route, Auth, RBAC & Validation Tests', () => {
     assert.equal(okRes.status, 200);
     assert.ok(okRes.body.token);
     assert.equal(okRes.body.user.role, 'admin');
+
+    const setCookies = okRes.headers['set-cookie'] || [];
+    assert.ok(
+      setCookies.some((c) => c.includes('stockflow_session=') && c.includes('HttpOnly')),
+      'Expected HttpOnly stockflow_session cookie on login',
+    );
+
+    const logoutRes = await request(app).post('/api/auth/logout');
+    assert.equal(logoutRes.status, 200);
+    assert.equal(logoutRes.body.ok, true);
+    const clearedCookies = logoutRes.headers['set-cookie'] || [];
+    assert.ok(
+      clearedCookies.some((c) => c.includes('stockflow_session=;')),
+      'Expected cleared stockflow_session cookie on logout',
+    );
+  });
+
+  it('authenticates via HttpOnly session cookie without Authorization header and rejects expired/invalid tokens', async () => {
+    const adminToken = signAuthToken(adminUser);
+    mock.method(User, 'findById', (id) => ({
+      lean: async () => (id === adminUser._id ? adminUser : null),
+    }));
+
+    const cookieAuthRes = await request(app)
+      .get('/api/auth/me')
+      .set('Cookie', [`stockflow_session=${encodeURIComponent(adminToken)}`]);
+    assert.equal(cookieAuthRes.status, 200);
+    assert.equal(cookieAuthRes.body.user.email, 'admin@stockflow.in');
   });
 
   it('rejects missing/invalid tokens and enforces Admin-only RBAC guards against Staff JWT', async () => {
